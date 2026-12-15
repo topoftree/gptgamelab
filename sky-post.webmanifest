@@ -1,0 +1,20 @@
+{
+  "id": "/gptgamelab/sky-post.html",
+  "name": "云海邮差 · 雨眠镇",
+  "short_name": "雨眠镇",
+  "description": "提一盏小灯，在四季流转的云海里送信、远行，与星鲸相遇。",
+  "lang": "zh-CN",
+  "start_url": "./sky-post.html",
+  "scope": "./sky-post.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#07111c",
+  "theme_color": "#000000",
+  "categories": ["games", "entertainment"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "./sky-post-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./sky-post-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./sky-post-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

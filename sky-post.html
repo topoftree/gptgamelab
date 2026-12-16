@@ -147,6 +147,7 @@ button.down :is(.key-art,.key-fade),button:active :is(.key-art,.key-fade){
 }
 @media(orientation:landscape){
  :root,:root.is-full{--camera:0px}
+ :root,body{background:#000}
  #cameraBar{height:0;pointer-events:none}
  #cutoutMeter{width:var(--safe-l);height:var(--safe-r)}
  #corona:not([data-side]){display:none}
@@ -170,8 +171,8 @@ button.down :is(.key-art,.key-fade),button:active :is(.key-art,.key-fade){
  .shoulder{top:var(--rim);left:var(--edge-l);transform:translateX(-50%);width:min(calc(var(--rail)*.78),139px);height:var(--tool)}
  #R{left:auto;right:var(--edge-r);transform:translateX(50%)}
  #joystick,#cross{left:var(--edge-l);width:var(--thumb);transform:translate(-50%,-50%)}
- #joystick{top:calc(var(--area)*.326)}
- #cross{top:calc(var(--area)*.667);width:calc(var(--thumb)*.96)}
+ #cross{top:calc(var(--area)*.326);width:calc(var(--thumb)*.96)}
+ #joystick{top:calc(var(--area)*.667)}
  #well{height:calc(var(--key)*2.85);width:calc(var(--key)*2.57);top:calc(var(--area)*.5);right:var(--edge-r);transform:translate(50%,-50%)}
  #well .action{width:var(--key)}
  #X{left:19.5%}#B{left:80.5%}

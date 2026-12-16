@@ -1,8 +1,9 @@
 'use strict';
 // 仅缓存《雨眠镇》，同一 GitHub Pages 项目中的其他游戏不受影响。
-const cacheKey = 'gptgamelab:sky-post:v1';
+const cacheKey = 'gptgamelab:sky-post:v2';
 const resources = new Set([
-  'sky-post.html', 'sky-post.webmanifest', 'sky-post-192.png', 'sky-post-512.png'
+  'sky-post.html', 'sky-post.webmanifest', 'sky-post.zh.webmanifest',
+  'sky-post-192.png', 'sky-post-512.png'
 ].map(path => new URL(path, self.location.href).href));
 
 self.addEventListener('install', event => {

@@ -1,9 +1,9 @@
 {
   "id": "/gptgamelab/sky-post.html",
-  "name": "云海邮差 · 雨眠镇",
-  "short_name": "雨眠镇",
-  "description": "提一盏小灯，在四季流转的云海里送信、远行，与星鲸相遇。",
-  "lang": "zh-CN",
+  "name": "Sky Post - Rain Town",
+  "short_name": "Rain Town",
+  "description": "Carry a lantern across a sea of clouds. Deliver letters through the seasons and meet the Star Whale.",
+  "lang": "en",
   "start_url": "./sky-post.html",
   "scope": "./sky-post.html",
   "display": "fullscreen",

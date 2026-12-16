@@ -1384,6 +1384,7 @@ function attachMotion(){
  for(let j=0;j<beat;j++){
   const offset=mounted?[0,.46,.19,.68][j]:j*.5;
   if(floor(r.lastGait/TAU+offset)===floor(r.gait/TAU+offset))continue;
+  footfall(r,p,veh);
   let length=mounted?(j%2?-10:10):0,side=(mounted?j<2:j===0)?-1:1;
   let u=p.x+length*dx/dist-side*dy/dist*3.5,v=p.y+length*dy/dist+side*dx/dist*2;
   const k=terrainAt(u,v);
@@ -1605,7 +1606,7 @@ function changeZone(){
  hero.area=z.i;focusRegion(z.i);hintTicks=0;ripple=0;
  if(!hero.visited.includes(z.i)){
   hero.visited.push(z.i);announce(ui('发现 ','Found ')+tr(locations[z.i])+'    '+hero.visited.length+'/25',98);
-  sfx('flap')
+  haptic('discover');sfx('flap')
  }
  save()
 }
@@ -2438,7 +2439,9 @@ const tw=fieldX,th=fieldY,tileAt=(x,y)=>floor((x+fieldX)/2)+floor((y+fieldY)/2)*
 let biomeMap=new Uint8Array(tw*th),pools=new Uint8Array(tw*th),paths=new Uint8Array(tw*th);
 const wet=(x,y)=>pools[tileAt(x,y)]===1&&!(x>=-58&&x<=-35&&y>=55&&y<105);
 const landAt=(x,y)=>!wet(x,y);
-const terrainAt=(x,y)=>biomeMap[tileAt(x,y)]||0;
+// 地图绘制完会释放 paths。把小路标记存在地貌字节的第 4 位，脚下触感无需保留整张路径图。
+const pathBit=8,biomeAt=n=>biomeMap[n]&7;
+const terrainAt=(x,y)=>biomeAt(tileAt(x,y));
 const bounds=(x,y)=>abs(x)<1668&&abs(y)<1263;
 const zoneAt=(x,y)=>regions[atlas[clamp(floor((x+336)/672)+2,0,4)+5*clamp(floor((y+255)/510)+2,0,4)]];
 function dab(field,x,y,w,h,v=1){
@@ -2520,7 +2523,8 @@ function paintWorld(){
    let hash=(((Math.imul(i,43217)^Math.imul(j,8873))*199)%157)/157;
    let wave=sw[i]+sw[j]+sw[(i+floor(j*.66))%tw]*.82;
    let id=atlas[clamp(floor((xx+336+ax+sw[i]*12+hash*7)/672)+2,0,4)+5*clamp(floor((y+255+ys[i]+ay*16+hash*7)/510)+2,0,4)];
-   let k=biomeMap[n]=eco[id],C=cols[k];
+   let k=eco[id],C=cols[k];
+   biomeMap[n]=paths[n]?k|pathBit:k;
    if(pools[n]){
     let edge=!pools[n-1]||!pools[n+1]||!pools[n-tw]||!pools[n+tw];
     let near=!pools[n-4]||!pools[n+4]||!pools[n-3*tw]||!pools[n+3*tw];
@@ -2540,7 +2544,7 @@ function paintWorld(){
  const tile=layer(fieldX*2,fieldY*2,()=>{
   c.imageSmoothingEnabled=false;img(patch,0,0,fieldX*2,fieldY*2);c.translate(fieldX,fieldY);
   for(let i=0;i<69100;i++){
-   let x=ran(-1690,1690),y=ran(-1290,1290),n=tileAt(x,y),b=biomeMap[n],p=terrainColors[b];
+   let x=ran(-1690,1690),y=ran(-1290,1290),n=tileAt(x,y),b=biomeAt(n),p=terrainColors[b];
    if(pools[n]){
     if(i%3===0){rect(x,y,ran(3,14),1,pick(['#164059','#0f2850','#102543']));if(i%9===0)rect(x+3,y+2,ran(2,5),1,'#205971')}
     continue
@@ -2604,7 +2608,7 @@ function riverside(){
   for(let j=15;j<th-15;j++)for(let i=15;i<tw-15;i++){
    let n=i+j*tw;
    if(!pools[n]||pools[n-1]&&pools[n+1]&&pools[n-tw]&&pools[n+tw])continue;
-   let x=2*i-fieldX,y=2*j-fieldY,k=biomeMap[n],p=terrainColors[k];
+   let x=2*i-fieldX,y=2*j-fieldY,k=biomeAt(n),p=terrainColors[k];
    if(x>-65&&x< -29&&y>48&&y<110)continue;
    if(!pools[n-tw]&&rng()<.3){
     rect(x,y,ran(2,5),1,p[6]);rect(x,y+2,2,ran(2,6),'#081f3666')
@@ -3583,7 +3587,7 @@ function advanceTravel(){
    if(p.ride)dismount(before.x,before.y);
    stopWhistle()
   }
-  t.wet=inWater;t.dy=-1.32;
+  t.wet=inWater;t.dy=-1.32;haptic('splash');
   if(!inWater)p.boat=false;
   for(let i=0;i<9;i++)particle('spark',p.x,p.y,'#93edff',11+i%3,sin(i*7)*2,-.5-cos(i*3)*1.6);
   particle('wave',p.x,p.y,'#9ceaf2',22,0,0,20);
@@ -4679,7 +4683,9 @@ function goals(){
  return kinds('switch')
 }
 function reward(title,items,extra=''){
+ const level=hero.level;
  let [n,xp,dew]=items;hero.cash+=n;hero.dew+=dew;let text=expGain(xp);
+ if(hero.level!==level)haptic('level');
  const summary=dual((n?'雨币 +'+n+'   ':'')+(dew?'药露 +'+dew+'   ':'')+text.zh,
   (n?'Coins +'+n+'   ':'')+(dew?'Dew +'+dew+'   ':'')+text.en);
  save();sfx('stamp');say(title,[extra,summary].filter(Boolean))
@@ -4760,7 +4766,7 @@ function puzzle(o){
   announce(ok?tr(k)+ui('   已点亮 ','   Lit ')+v+'/'+a.length:ui('顺序有误   ','Retry   ')+tr(clue(i)),145);
   if(!ok)sfx('locked')
  }
- if(done){setFlag('open'+i);sfx('flag');say('远处的回声','雾散开了。远处传来一声很轻的叹息。')}
+ if(done){setFlag('open'+i);haptic('unlock');sfx('flag');say('远处的回声','雾散开了。远处传来一声很轻的叹息。')}
  else{sfx('tick');hintTicks=150}
  save()
 }
@@ -4949,6 +4955,7 @@ function hitFoe(s){
  let tone=mode?mint:energised||s.burst?gold:ivory;
  sparks(f.x,f.y-f.size,tone,s.burst?15:7);
  word(f.x+(f.x>=p.x?1:-1)*7,f.y-f.size*1.7-7,(mode?'+':'-')+value+(energised?'!':''),tone);
+ if(s.burst||energised)haptic('burst');
  sfx(mode?'hush':s.z===2?'heavy':'strike');
  if(s.z===2&&f.action!=='rush'&&f.action!=='aim'){
   shiftEnemy(f,cos(s.a)*6,sin(s.a)*6*depth)
@@ -5054,6 +5061,7 @@ function shiftEnemy(f,dx,dy){
  f.x=f.anchor.x+xx/k;f.y=f.anchor.y+yy/k
 }
 function endFight(f,won){
+ haptic(won?'victory':'defeat');
  f.win=won;f.over=won?38:55;f.warnings=[];f.shots=[];f.stop=won?4:0;
  f.shake=2.3;clearInput();hero.vx=hero.vy=0;
  let o=won?f:hero,col=won?(f.calm===f.goal?mint:gold):coral;
@@ -5689,6 +5697,7 @@ function hover(x,y){
 function pointDown(x,y){
  let a=under(x,y);
  if(a){
+  haptic('tap');
   if(a.i>=0)cursor=a.i;
   if(phase==='list'||phase==='district'||phase==='home')sfx(a.i>=0?'confirm':'back');
   a.fn();return
@@ -5785,16 +5794,27 @@ function homeMenu(){
  return a
 }
 function senseIndex(){return [0,1,2].includes(book.sense)?book.sense:1}
+function toggleVibration(){
+ book.vibration=book.vibration===false;
+ stopVibration();
+ if(book.vibration)haptic('on');
+ save()
+}
 function manual(back,sel=0){
  const canInstall=webLaunch&&!installed&&!padView;
  options('操作设置','推杆慢走或奔跑，移动中按 B 冲刺。\nA / Z  互动、确认    B / X  探照、返回\nSELECT / C 地图    START / 回车  行囊\nM 静音    F 全屏    本机自动存档',[
   ['战斗说明',()=>options('实时交手','按住 A / Z 三连击。B / X 向移动方向闪避，命中瞬间闪避可充能。满灯能时第三击触发星落。\nSELECT / C 切换共鸣，填满青条可安抚。按 Y 或键盘 I 恢复。START 暂停。',[['知道了',()=>manual(back)]],()=>manual(back),0,1)],[ui('摇杆  ','Stick  ')+tr(['柔和','标准','灵敏'][senseIndex()]),()=>{
    book.sense=(senseIndex()+1)%3;save();manual(back,1)
   }],['手柄与四键',()=>gamepadInfo(()=>manual(back,2))],
-  ...(canInstall?[
-   ['安装到桌面',()=>installMenu(back)],['地图说明',()=>options('地图与旅行','点左下角小地图或按下手柄右摇杆查看世界。选区后可查看地标，走到陌生地区，或传送到去过的地方。战斗期间查地图会暂停交手。',[['返回',()=>manual(back,4)]],()=>manual(back,4))]
-  ]:[]),[ui('语言与朗读','Language & voice'),()=>languageMenu(()=>manual(back,canInstall?5:3))],
-  [ui('挖孔与日月食','Eclipse & cutout'),()=>cameraMenu(()=>manual(back,canInstall?6:4))],['返回',back]],back,min(sel,canInstall?7:5))
+  [book.vibration===false?ui('震动  关','Vibration  Off'):ui('震动  开','Vibration  On'),()=>{
+   toggleVibration();manual(back,3);
+   if(book.vibration&&!navigator.vibrate&&!rumbleMotor())announce(ui('当前设备不支持震动','Vibration unavailable on this device.'),100)
+  }],
+  [ui('语言与朗读','Language & voice'),()=>languageMenu(()=>manual(back,4))],
+  [ui('挖孔与日月食','Eclipse & cutout'),()=>cameraMenu(()=>manual(back,5))],
+  ['地图说明',()=>options('地图与旅行','点左下角小地图或按下手柄右摇杆查看世界。选区后可查看地标，走到陌生地区，或传送到去过的地方。战斗期间查地图会暂停交手。',[['返回',()=>manual(back,6)]],()=>manual(back,6))],
+  canInstall?['安装到桌面',()=>installMenu(back)]:['返回',back]
+ ],back,min(sel,7))
 }
 function apertureLabel(){
  const {size,top}=aperture();
@@ -6504,7 +6524,119 @@ function uiTone(key){
  }
  const src=audio.createBufferSource();src.buffer=uiNotes.get(key);src.connect(master);src.start(now+.002)
 }
+// 手机只支持震动时长和间隔，双马达手柄还能调节力度。低优先级的脚步不能打断命中。
+function vibrationCue(priority,power,...beats){
+ // 手柄马达启动较慢，用较低的力度和稍长的脉冲表现轻触。
+ const padBeats=beats.map((ms,i)=>i%2?ms:max(24,ms));
+ return {priority,power,beats,padBeats,duration:padBeats.reduce((a,b)=>a+b,0)}
+}
+const hapticCues={
+ tap:vibrationCue(1,.24,11),stick:vibrationCue(1,.18,8),edge:vibrationCue(1,.2,7),
+ on:vibrationCue(2,.32,14,44,9),tick:vibrationCue(1,.16,8),
+ // 交手的预警、闪避、命中和结算分别对应不同节奏。
+ encounter:vibrationCue(2,.38,15,44,23),warn:vibrationCue(2,.26,9,42,9),
+ dash:vibrationCue(2,.34,16),purr:vibrationCue(2,.33,13,25,7),
+ strike:vibrationCue(3,.48,23),heavy:vibrationCue(3,.72,38),
+ hush:vibrationCue(3,.34,10,26,13),burst:vibrationCue(3,.83,19,33,45),
+ perfect:vibrationCue(4,.56,12,33,22),ouch:vibrationCue(4,.8,48,26,19),
+ victory:vibrationCue(5,.62,16,48,17,52,36),defeat:vibrationCue(5,.76,73,61,30),
+ // 旅途和故事。
+ whistle:vibrationCue(2,.23,9,65,12),jump:vibrationCue(2,.4,22,34,11),
+ splash:vibrationCue(2,.29,16,49,8),flap:vibrationCue(2,.22,9,46,9),
+ discover:vibrationCue(2,.31,11,38,19),pop:vibrationCue(2,.24,12),
+ coin:vibrationCue(2,.26,9,29,9),locked:vibrationCue(2,.34,26),
+ ring:vibrationCue(2,.27,12,48,8),heart:vibrationCue(2,.32,17,55,12),
+ stamp:vibrationCue(3,.38,25,48,11),unlock:vibrationCue(3,.42,12,44,25),
+ level:vibrationCue(4,.48,10,48,16,48,26),win:vibrationCue(4,.55,16,78,26,78,44),
+ sunrise:vibrationCue(2,.28,11,76,23),moonrise:vibrationCue(2,.24,23,76,11),
+ totality:vibrationCue(3,.45,21,68,39,68,21)
+};
+// 林地、草甸、雪、砂、海滩、晶石、落叶、土路、木桥、游泳和划桨。
+const stepCues=[
+ [480,9],[570,7],[690,6],[510,6,29,5],[550,8,43,5],[340,14],
+ [470,6,21,8],[385,11],[345,12,42,8],[720,9,63,6],[810,13,78,7]
+].map(([gap,...beats])=>({
+ gap,foot:vibrationCue(0,.07+beats[0]*.01,...beats),
+ hoof:vibrationCue(0,.22,beats[0]+4,52,beats[0])
+}));
+function footfall(r,p,veh){
+ if(phase!=='play'||book.vibration===false||motion.dash||motion.swing)return;
+ const n=tileAt(p.x,p.y);
+ const surface=veh===3?10:veh===2?9:pools[n]?8:(biomeMap[n]&pathBit)?7:biomeAt(n);
+ const step=stepCues[surface],now=performance.now();
+ if(r.lastStep!=null&&now-r.lastStep<(r.lastSurface!==surface?240:veh===1?step.gap*.76:step.gap))return;
+ r.lastStep=now;r.lastSurface=surface;
+ playVibration(veh===1?step.hoof:step.foot)
+}
+let vibrationUntil=0,vibrationPriority=-1,vibrationTimer=0,vibrationMotor=null,phoneActive=false,firstTouchCue=null;
+function rumbleMotor(){
+ if(!padView)return null;
+ try{
+  const pad=navigator.getGamepads?.()[padIndex];
+  if(!pad||pad.connected===false)return null;
+  const motor=pad.vibrationActuator;
+  if(motor?.playEffect&&(!motor.effects||motor.effects.includes('dual-rumble')))return motor;
+  if(motor?.pulse&&!motor.playEffect)return motor;
+  return pad.hapticActuators?.find(m=>m?.pulse)||null
+ }catch(_){return null}
+}
+function stopVibration(){
+ clearTimeout(vibrationTimer);
+ const motor=vibrationMotor;
+ try{
+  if(motor){
+   const reset=motor.reset?motor.reset():motor.pulse?.(0,0);
+   reset?.catch?.(()=>{})
+  }
+  if(phoneActive)navigator.vibrate?.(0)
+ }catch(_){}
+ firstTouchCue=null;vibrationMotor=null;phoneActive=false;vibrationPriority=-1;vibrationUntil=0
+}
+function playVibration(cue){
+ if(!cue||book.vibration===false||document.hidden||!document.hasFocus())return;
+ const now=performance.now();
+ if(now<vibrationUntil&&cue.priority<=vibrationPriority)return;
+ const motor=rumbleMotor();
+ clearTimeout(vibrationTimer);
+ if(motor){
+  const {power,padBeats}=cue;
+  vibrationMotor=motor;
+  const beat=i=>{
+   if(motor!==vibrationMotor||book.vibration===false||document.hidden||!document.hasFocus())return;
+   const duration=padBeats[i],strength=power*min(1,cue.beats[i]/35+.6);
+   try{
+    const result=motor.playEffect?motor.playEffect('dual-rumble',{
+     startDelay:0,duration,strongMagnitude:strength*power,weakMagnitude:strength
+    }):motor.pulse(strength,duration);
+    result?.catch?.(()=>{})
+   }catch(_){return}
+   if(i+2<padBeats.length)vibrationTimer=setTimeout(()=>beat(i+2),duration+padBeats[i+1])
+  };
+  beat(0)
+ }else{
+  if(!navigator.vibrate)return;
+  if(navigator.userActivation?.hasBeenActive===false){
+   // 浏览器在第一次触摸抬起时才允许手机震动。
+   if(cue.priority>(firstTouchCue?.priority||0))firstTouchCue=cue;
+   return
+  }
+  try{
+   if(navigator.vibrate(cue.beats)===false)return;
+   phoneActive=true
+  }catch(_){return}
+ }
+ vibrationPriority=cue.priority;
+ vibrationUntil=now+max(55,cue.duration+28)
+}
+function haptic(name){playVibration(hapticCues[name])}
+window.addEventListener('pointerup',()=>{
+ const cue=firstTouchCue;firstTouchCue=null;
+ if(cue)playVibration(cue)
+});
+window.addEventListener('pointercancel',()=>{firstTouchCue=null});
 function sfx(name){
+ // 静音、音频尚未初始化时仍能触发相应的触觉反馈。
+ haptic(name);
  if(name==='move'||name==='confirm'||name==='back')return uiTone(name);
  if(book.mute||!audio||!master||!voice.air)return;
  let at=audio.currentTime+.005;
@@ -6684,7 +6816,7 @@ function mute(){
 syncSound()
 
 const inputs=new Map(),tapped=new Set(),vectors=new Map();
-let stickID=null;
+let stickID=null,stickAtEdge=false;
 const stickBase=$('joystick');
 // 操作区和小地图共用绘图工具。只在昼夜、天气、声音或布局切换时更新小图。
 const controlsRoot=$('unit'),keyCanvases=new Map();
@@ -6875,7 +7007,7 @@ function tiltStick(x,y){
  stickBase.style.setProperty('--x',x*reach+'%');stickBase.style.setProperty('--y',y*reach+'%')
 }
 function centerStick(){
- stickID=null;stickBase.classList.remove('engaged');tiltStick(0,0)
+ stickID=null;stickAtEdge=false;stickBase.classList.remove('engaged');tiltStick(0,0)
 }
 
 const dkeys=['up','right','down','left'];
@@ -6898,7 +7030,10 @@ function showKeys(){
  cap.querySelectorAll("i").forEach((elem,i)=>elem.classList.toggle('lit',held(dkeys[i])))
 }
 function press(id,keys){
- let old=inputs.get(id)||[];
+ const first=!inputs.has(id),old=inputs.get(id)||[];
+ if(id===stickID||id==='padStick'){
+  if(first)haptic('stick')
+ }else if(first||keys.some(k=>!old.includes(k)))haptic('tap');
  inputs.set(id,keys);
  for(let k of keys)if(!old.includes(k))tapped.add(k);
  showKeys()
@@ -6913,6 +7048,7 @@ function clearInput(){
  inputs.clear();tapped.clear();vectors.clear();showKeys()
 }
 function suspend(){
+ stopVibration();
  cancelReading();clearInput();
  if(phase==='battle')pauseBattle();else if(phase==='play'){save();openMenu()}
  if(document.hidden&&audio?.state=='running')audio.suspend()
@@ -6932,6 +7068,9 @@ function direction(el,e,isStick){
   if(abs(uy)<.16){uy=0;ux=Math.sign(ux)}
   x=ux*speed;y=uy*speed;
   let extent=min(1,mag/full);
+  // 摇杆推到外圈轻震一次，回到内侧才重新触发，避免指尖抖动重复震动。
+  if(extent>=.95&&!stickAtEdge){stickAtEdge=true;haptic('edge')}
+  else if(extent<.72)stickAtEdge=false;
   stickBase.classList.add('engaged');tiltStick(ux*extent,uy*extent);
   vectors.set(e.pointerId,[x,y])
  }
@@ -6963,7 +7102,7 @@ window.addEventListener('keydown',e=>{
  if(e.code=='Escape'&&pageFull&&phase!=='district'){e.preventDefault();fullScreen();return}
  let k=e.code==='KeyX'&&phase==='play'?'X':controls[e.code];
  if(e.code=='KeyM'||e.code=='KeyF'){
-  if(!e.repeat)(e.code=='KeyM'?mute:fullScreen)();return
+  if(!e.repeat){haptic('tap');(e.code==='KeyM'?mute:fullScreen)()}return
  }
  if(!k)return;
  if((e.code=='Enter'||e.code=='Space')&&document.activeElement?.matches('button:focus-visible'))return;
@@ -7015,7 +7154,7 @@ if(webLaunch){
  }
 }
 function installMenu(back){
- let again=()=>manual(back,3);
+ let again=()=>manual(back,7);
  if(installed){options('雨眠镇','已安装，可以从桌面图标启动游戏。',[['返回',again]],again);return}
  if(!installOffer){
   options('安装到桌面','打开 Chrome 菜单，选择「安装并创建快捷方式」或「添加到主屏幕」，再点「安装」。普通快捷方式会显示地址栏。请使用普通窗口。',[['返回',again]],again);return
@@ -7225,8 +7364,8 @@ if(appLaunch&&!displayFull.matches&&root.requestFullscreen){
  document.addEventListener('pointerup',enterApp);
  document.addEventListener('keydown',enterApp)
 }
-$('sound').onclick=()=>{mute();$('sound').blur()};
-$('full').onclick=()=>{fullScreen();$('full').blur()};
+$('sound').onclick=()=>{haptic('tap');mute();$('sound').blur()};
+$('full').onclick=()=>{haptic('tap');fullScreen();$('full').blur()};
 
 // 标准 Gamepad API。每个来源各占一个输入槽，切换方向或断开连接时只清理手柄。
 let padAim=[0,0],padIndex=-1,padMood='',padToast,padMask=0,padAxis='';
@@ -7265,7 +7404,9 @@ function readController(){
  }
  if(document.hidden||!document.hasFocus()){padAim=[0,0];return}
  const [x,y]=padVector(p.axes[0],p.axes[1]);
- padAim=padVector(p.axes[2],p.axes[3]);
+ const aimVector=padVector(p.axes[2],p.axes[3]);
+ if(!padAim[0]&&!padAim[1]&&(aimVector[0]||aimVector[1]))haptic('stick');
+ padAim=aimVector;
  let sign=(d,l,r)=>d<-.34?l:d>.34?r:'';
  let arrows=[sign(x,'left','right'),sign(y,'up','down')].filter(Boolean),s=arrows.join();
  if(x||y){
@@ -7291,6 +7432,7 @@ let padView=false,padNative=false,padRequest=false,padTried=false;
 let safeLeft=0,safeRight=0,safeBottom=0;
 function setPadView(active){
  if(active===padView)return;
+ stopVibration();
  padView=active;
  root.classList.toggle('controller',active);
  if(lensBack&&phase==='list'&&[padLensTitle(),ui('挖孔与日月食','Eclipse & cutout'),ui('顶部黑边','Camera bar'),ui('无装饰','No overlay')].includes(pageTitle))cameraMenu(lensBack);
@@ -7370,7 +7512,7 @@ function drawRelief(){
   seed=721;
   const pixels=c.createImageData(560,425),data=new Uint32Array(pixels.data.buffer);
   for(let b=0;b<425;b++)for(let a=0;a<560;a++){
-   let x=a*6-1680,y=b*6-1275,n=tileAt(x,y),k=biomeMap[n],f=colors[k];
+   let x=a*6-1680,y=b*6-1275,n=tileAt(x,y),k=biomeAt(n),f=colors[k];
    let val=sin(a*.13+b*.21)+sin(b*.078+sin(a*.067)*2)+sin((a-b)*.08);
    let co=f[clamp(floor(1.76+val*.44+rng()*.34),0,3)];
    if(pools[n]){
@@ -7725,7 +7867,7 @@ const engine=new Phaser.Game({
  render:{pixelArt:true,antialias:false,roundPixels:true},fps:{target:120,limit:0,smoothStep:false},
  banner:false,audio:{noAudio:true},input:{mouse:false,touch:false,keyboard:false,gamepad:false},scene:RainTown
 });
-window.addEventListener('pagehide',()=>{cancelReading();if(hero&&phase!=='battle')save()});
+window.addEventListener('pagehide',()=>{stopVibration();cancelReading();if(hero&&phase!=='battle')save()});
 
 })();
 </script>
